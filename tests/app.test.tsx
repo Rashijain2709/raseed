@@ -45,6 +45,7 @@ describe('making an invoice', () => {
     const saved = store.getState().invoices[0]
     expect(saved.customer.name).toBe('New Buyer')
     await waitFor(() => expect(router.state.location.pathname).toBe(`/invoices/${saved.id}`))
+    expect(screen.getByText('Saved')).toBeInTheDocument()
     expect(JSON.parse(localStorage.getItem('raseed')!).invoices).toHaveLength(6)
   })
 

@@ -2,17 +2,29 @@ import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolki
 import { useDispatch, useSelector } from 'react-redux'
 import { today } from '@/lib/dates'
 import { EMPTY_BUSINESS, type Business, type Invoice } from '@/lib/invoice'
+import { openAccount } from './account'
 import { sampleBusiness, sampleInvoices } from './sample'
 
 const KEY = 'raseed'
+const ACCOUNT_KEY = 'raseed-account' // the id of the account that is logged in here
 
-type Saved = { business: Business; sampleBusiness: boolean; invoices: Invoice[] }
-type State = Saved & { deleted: { invoice: Invoice; index: number } | null; saveFailed: boolean }
+export type Saved = { business: Business; sampleBusiness: boolean; invoices: Invoice[] }
+export type AccountData = { id: string; email: string; business: Business | null; invoices: Invoice[] }
+
+/** guest: saved in this browser. in: saved in the account. failed: the account could not be opened. */
+type AccountState = { status: 'guest' | 'loading' | 'failed' | 'in'; email: string }
+export type State = Saved & {
+  account: AccountState
+  deleted: { invoice: Invoice; index: number } | null
+  saveFailed: boolean
+  notice: string
+}
 
 const isInvoice = (value: Partial<Invoice> | null): value is Invoice =>
   Boolean(value && typeof value.id === 'string' && typeof value.number === 'string' && typeof value.date === 'string' && value.seller && value.customer && Array.isArray(value.lines))
 
-function load(): Saved {
+/** Reads what is saved in this browser. */
+export function load(): Saved {
   try {
     const text = localStorage.getItem(KEY)
     if (text) {
@@ -29,18 +41,40 @@ function load(): Saved {
   return { business: sampleBusiness, sampleBusiness: true, invoices: sampleInvoices(today()) }
 }
 
+/** After a copy to the account, only the invoices that could not be copied stay in this browser. */
+export function keepInBrowser(saved: Saved, invoices: Invoice[]) {
+  if (invoices.length) localStorage.setItem(KEY, JSON.stringify({ ...saved, invoices }))
+  else localStorage.removeItem(KEY)
+}
+
+export function rememberAccount(id: string | null) {
+  try {
+    if (id) localStorage.setItem(ACCOUNT_KEY, id)
+    else localStorage.removeItem(ACCOUNT_KEY)
+  } catch {
+    // Without storage, the person logs in again on the next visit.
+  }
+}
+
+function hasAccount() {
+  try { return Boolean(localStorage.getItem(ACCOUNT_KEY)) } catch { return false }
+}
+
+const NOTHING: Saved = { business: EMPTY_BUSINESS, sampleBusiness: false, invoices: [] }
+
+function firstState(): State {
+  const account = hasAccount()
+  return { ...(account ? NOTHING : load()), account: { status: account ? 'loading' : 'guest', email: '' }, deleted: null, saveFailed: false, notice: '' }
+}
+
 const slice = createSlice({
   name: 'raseed',
-  initialState: (): State => ({ ...load(), deleted: null, saveFailed: false }),
+  initialState: firstState,
   reducers: {
     invoiceSaved(state, { payload }: PayloadAction<Invoice>) {
       const index = state.invoices.findIndex((invoice) => invoice.id === payload.id)
       if (index < 0) state.invoices.unshift(payload)
       else state.invoices[index] = payload
-    },
-    paidChanged(state, { payload }: PayloadAction<{ id: string; paid: boolean }>) {
-      const invoice = state.invoices.find((item) => item.id === payload.id)
-      if (invoice) invoice.paid = payload.paid
     },
     invoiceDeleted(state, { payload }: PayloadAction<string>) {
       const index = state.invoices.findIndex((invoice) => invoice.id === payload)
@@ -62,20 +96,33 @@ const slice = createSlice({
     },
     reloaded: (state) => ({ ...state, ...load(), deleted: null }),
     saveFailed(state, { payload }: PayloadAction<boolean>) { state.saveFailed = payload },
+    noticed(state, { payload }: PayloadAction<string>) { state.notice = payload },
+
+    accountLoading: (state) => ({ ...state, ...NOTHING, account: { status: 'loading' as const, email: '' }, deleted: null }),
+    accountFailed(state) { state.account.status = 'failed' },
+    accountOpened: (state, { payload }: PayloadAction<AccountData>) => ({
+      ...state, business: { ...EMPTY_BUSINESS, ...payload.business }, sampleBusiness: false, invoices: payload.invoices, account: { status: 'in' as const, email: payload.email },
+    }),
+    accountClosed: (state) => ({ ...state, ...load(), account: { status: 'guest' as const, email: '' }, deleted: null }),
   },
 })
 
-export const { invoiceSaved, paidChanged, invoiceDeleted, deleteUndone, deleteForgotten, businessSaved, samplesRemoved, reloaded, saveFailed } = slice.actions
+export const {
+  invoiceSaved, invoiceDeleted, deleteUndone, deleteForgotten, businessSaved, samplesRemoved, reloaded, saveFailed, noticed,
+  accountLoading, accountFailed, accountOpened, accountClosed,
+} = slice.actions
 
 export function makeStore() {
   const store = configureStore({ reducer: slice.reducer })
   let last = store.getState()
 
-  // Keep a copy in this browser after every change. Nothing is sent to a server.
+  // A guest's invoices are kept in this browser after every change. An account's never are.
   store.subscribe(() => {
-    const { business, sampleBusiness, invoices, saveFailed: failed } = store.getState()
-    if (business === last.business && invoices === last.invoices && sampleBusiness === last.sampleBusiness) return
+    const before = last
     last = store.getState()
+    const { business, sampleBusiness, invoices, saveFailed: failed, account } = last
+    if (account.status !== 'guest' || before.account.status !== 'guest') return
+    if (business === before.business && invoices === before.invoices && sampleBusiness === before.sampleBusiness) return
     let nowFailed = false
     try {
       localStorage.setItem(KEY, JSON.stringify({ business, sampleBusiness, invoices }))
@@ -88,7 +135,27 @@ export function makeStore() {
 }
 
 type Store = ReturnType<typeof makeStore>
+export type AppDispatch = Store['dispatch']
+export type Thunk<T> = (dispatch: AppDispatch, getState: () => State) => T
 export const useApp = useSelector.withTypes<State>()
-export const useAppDispatch = useDispatch.withTypes<Store['dispatch']>()
-/** Another tab changed the invoices, so read them again. */
-export const followOtherTabs = (store: Store) => window.addEventListener('storage', (event) => { if (event.key === KEY) store.dispatch(reloaded()) })
+export const useAppDispatch = useDispatch.withTypes<AppDispatch>()
+
+/** Opens the account of a returning visitor, and keeps up with other tabs and devices. */
+export function start(store: Store) {
+  if (store.getState().account.status === 'loading') store.dispatch(openAccount())
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === ACCOUNT_KEY) {
+      // Another tab logged in or out.
+      if (event.newValue) store.dispatch(openAccount())
+      else store.dispatch(accountClosed())
+    } else if (event.key === KEY && store.getState().account.status === 'guest') store.dispatch(reloaded())
+  })
+
+  let read = Date.now()
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || store.getState().account.status !== 'in' || Date.now() - read < 30_000) return
+    read = Date.now()
+    store.dispatch(openAccount({ quiet: true }))
+  })
+}

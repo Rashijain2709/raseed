@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router'
 import Field, { focusFirstError } from '@/components/Field'
 import PartyFields from '@/components/PartyFields'
 import { checkBusiness, type Business, type Errors } from '@/lib/invoice'
-import { businessSaved, useApp, useAppDispatch } from '@/store'
+import { useApp, useAppDispatch } from '@/store'
+import { orNotice, saveBusiness } from '@/store/account'
 
 export default function BusinessPage() {
   const saved = useApp((state) => state.business)
@@ -21,12 +22,12 @@ export default function BusinessPage() {
     setDone(false)
   }
 
-  const submit = (event: React.FormEvent) => {
+  const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const found = checkBusiness(business)
     setErrors(found)
     if (Object.keys(found).length) return focusFirstError(form.current, found)
-    dispatch(businessSaved(business))
+    if (!await dispatch(orNotice(saveBusiness(business)))) return
     if (startInvoice) navigate('/invoices/new')
     else setDone(true)
   }

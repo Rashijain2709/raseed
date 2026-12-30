@@ -3,7 +3,8 @@ import { Link } from 'react-router'
 import { daysBetween, showDate, today } from '@/lib/dates'
 import { getStatus, getTotals, type Status } from '@/lib/invoice'
 import { rupees } from '@/lib/money'
-import { paidChanged, samplesRemoved, useApp, useAppDispatch } from '@/store'
+import { samplesRemoved, useApp, useAppDispatch } from '@/store'
+import { orNotice, saveInvoice } from '@/store/account'
 
 const FILTERS: [Status | 'all', string][] = [['all', 'All'], ['unpaid', 'Unpaid'], ['overdue', 'Overdue'], ['paid', 'Paid']]
 const STATUS_STYLE: Record<Status, string> = { paid: 'text-paid', unpaid: 'text-ink', overdue: 'text-late' }
@@ -69,7 +70,7 @@ export default function InvoicesPage() {
                   <p className={`font-semibold md:pl-6 ${STATUS_STYLE[status]}`}>
                     {status === 'paid' ? 'Paid' : status === 'overdue' ? `${daysBetween(invoice.due, now)} ${daysBetween(invoice.due, now) === 1 ? 'day' : 'days'} late` : invoice.due ? `Due ${showDate(invoice.due)}` : 'Unpaid'}
                   </p>
-                  <button type="button" aria-label={`Mark ${invoice.number} as ${invoice.paid ? 'unpaid' : 'paid'}`} onClick={() => dispatch(paidChanged({ id: invoice.id, paid: !invoice.paid }))} className="text-btn text-right">
+                  <button type="button" aria-label={`Mark ${invoice.number} as ${invoice.paid ? 'unpaid' : 'paid'}`} onClick={() => dispatch(orNotice(saveInvoice({ ...invoice, paid: !invoice.paid })))} className="text-btn text-right">
                     {invoice.paid ? 'Mark unpaid' : 'Mark paid'}
                   </button>
                 </li>

@@ -7,15 +7,17 @@ import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import Layout from './components/Layout'
+import AccountPage from './pages/AccountPage'
+import AuthPage from './pages/AuthPage'
 import BusinessPage from './pages/BusinessPage'
 import EditorPage from './pages/EditorPage'
 import InvoicesPage from './pages/InvoicesPage'
 import NotFound from './pages/NotFound'
 import TaxPage from './pages/TaxPage'
-import { followOtherTabs, makeStore } from './store'
+import { makeStore, start } from './store'
 
 const store = makeStore()
-followOtherTabs(store)
+start(store)
 
 const router = createBrowserRouter([
   {
@@ -25,6 +27,9 @@ const router = createBrowserRouter([
       { path: '/invoices/:id', element: <EditorPage /> }, // the id "new" starts a new invoice
       { path: '/tax', element: <TaxPage /> },
       { path: '/business', element: <BusinessPage /> },
+      { path: '/login', element: <AuthPage key="login" mode="login" /> },
+      { path: '/signup', element: <AuthPage key="signup" mode="signup" /> },
+      { path: '/account', element: <AccountPage /> },
       { path: '*', element: <NotFound /> },
     ],
   },

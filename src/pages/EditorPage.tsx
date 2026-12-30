@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, useBlocker, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import Confirm from '@/components/Confirm'
 import DatePicker from '@/components/DatePicker'
 import Field, { ErrorText, focusFirstError, Label } from '@/components/Field'
@@ -7,10 +7,12 @@ import LineEditor from '@/components/LineEditor'
 import PartyFields from '@/components/PartyFields'
 import Select from '@/components/Select'
 import Sheet from '@/components/Sheet'
+import { ApiError, messageOf } from '@/lib/api'
 import { addDays, today } from '@/lib/dates'
 import { download } from '@/lib/download'
 import { checkInvoice, emptyLine, nextNumber, type Errors, type Invoice, type Line } from '@/lib/invoice'
-import { invoiceDeleted, invoiceSaved, useApp, useAppDispatch } from '@/store'
+import { useApp, useAppDispatch } from '@/store'
+import { deleteInvoice, orNotice, saveInvoice } from '@/store/account'
 import NotFound from './NotFound'
 
 export default function EditorPage() {
@@ -39,8 +41,8 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
   const [invoice, setInvoice] = useState(start)
   const [errors, setErrors] = useState<Errors>({})
   const [view, setView] = useState<'edit' | 'preview'>('edit') // only matters on small screens
-  const [message, setMessage] = useState('')
-  const [making, setMaking] = useState(false)
+  const [message, setMessage] = useState<string>(useLocation().state ?? '') // a new invoice arrives here with "Saved"
+  const [busy, setBusy] = useState('') // what the page is doing now
   const changed = useRef(false)
 
   // People already billed, newest first, so a name is typed only once.
@@ -64,7 +66,8 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
   const changeLine = (index: number, part: Partial<Line>) =>
     change({ lines: invoice.lines.map((line, i) => (i === index ? { ...line, ...part } : line)) }, Object.keys(part).map((key) => `lines.${index}.${key}`))
 
-  const save = (): boolean => {
+  const save = async (): Promise<boolean> => {
+    if (busy) return false
     const found = checkInvoice(invoice, invoices)
     setErrors(found)
     if (Object.keys(found).length) {
@@ -74,15 +77,30 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
       return false
     }
     // An edited example is a real invoice from now on.
-    dispatch(invoiceSaved({ ...invoice, sample: invoice.sample && !changed.current }))
+    const edited = changed.current
     changed.current = false
-    setMessage('Saved')
-    return true
+    setBusy('Saving…')
+    try {
+      await dispatch(saveInvoice({ ...invoice, sample: invoice.sample && !edited }))
+      // Typing can go on while it saves, and those letters are not saved yet.
+      setMessage(changed.current ? '' : 'Saved')
+      return true
+    } catch (error) {
+      changed.current ||= edited
+      if (error instanceof ApiError && error.status === 409) {
+        setErrors({ number: error.message })
+        setView('edit')
+        setTimeout(() => focusFirstError(form.current, { number: error.message }))
+      } else setMessage(messageOf(error))
+      return false
+    } finally {
+      setBusy('')
+    }
   }
 
   const getPdf = async () => {
-    if (!save()) return
-    setMaking(true)
+    if (!await save()) return
+    setBusy('Making your PDF…')
     try {
       const { makePdf } = await import('@/lib/pdf')
       download(await makePdf(invoice), `${invoice.number.replaceAll('/', '-')}.pdf`)
@@ -90,18 +108,18 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
     } catch {
       setMessage('The PDF could not be made. Check your internet and try again.')
     }
-    setMaking(false)
+    setBusy('')
   }
 
   // After the first save, the address gets the id of the new invoice.
   const saved = invoices.some((item) => item.id === invoice.id)
   useEffect(() => {
-    if (isNew && saved && !making) navigate(`/invoices/${invoice.id}`, { replace: true })
-  }, [isNew, saved, making, invoice.id, navigate])
+    if (isNew && saved && !busy) navigate(`/invoices/${invoice.id}`, { replace: true, state: message })
+  }, [isNew, saved, busy, message, invoice.id, navigate])
 
-  const remove = () => {
+  const remove = async () => {
+    if (busy || !await dispatch(orNotice(deleteInvoice(invoice.id)))) return
     changed.current = false
-    dispatch(invoiceDeleted(invoice.id))
     navigate('/')
   }
 
@@ -112,9 +130,9 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
           <Link to="/" className="text-btn">All invoices</Link>
           <h1>{isNew ? 'New invoice' : start.number}</h1>
         </div>
-        <p role="status" className="font-semibold text-soft">{making ? 'Making your PDF…' : message}</p>
-        <button type="button" className="btn-plain" onClick={save}>Save</button>
-        <button type="button" className="btn-main" onClick={getPdf} disabled={making}>Download PDF</button>
+        <p role="status" className="font-semibold text-soft">{busy || message}</p>
+        <button type="button" className="btn-plain" onClick={save} disabled={Boolean(busy)}>Save</button>
+        <button type="button" className="btn-main" onClick={getPdf} disabled={Boolean(busy)}>Download PDF</button>
       </div>
 
       <div role="group" aria-label="Show" className="mb-4 grid grid-cols-2 rounded-md border border-line bg-white p-1 lg:hidden">
