@@ -30,7 +30,7 @@ npm run dev:api   # the backend, with a database in memory
 npm run dev       # the site, in a second terminal
 ```
 
-The site also works without the backend, but then nobody can log in. To use a real database, set `MONGO_URI`.
+The site also works without the backend, but then nobody can log in. To use a real database, set `MONGO_URI` and `MONGO_PASSWORD` as in `.env.example`.
 
 `npm test` runs the tests and `npm run build` makes the finished site.
 

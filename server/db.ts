@@ -38,7 +38,8 @@ let connection: Promise<unknown> | undefined
 
 /** Opens one connection and uses it again, because a serverless function can serve many requests. */
 export function connect() {
-  const uri = process.env.MONGO_URI
+  // The password can be a setting of its own. The link then has <password> in its place.
+  const uri = process.env.MONGO_URI?.replace('<password>', encodeURIComponent(process.env.MONGO_PASSWORD?.trim() ?? ''))
   if (!uri) return Promise.reject(new Error('MONGO_URI is not set'))
   connection ??= mongoose
     .connect(uri, { dbName: 'raseed', serverSelectionTimeoutMS: 8000, maxPoolSize: 5 })
