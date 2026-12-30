@@ -123,7 +123,7 @@ function Editor({ start, isNew = false }: { start: Invoice; isNew?: boolean }) {
         ))}
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2">
         <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); save() }} className={`space-y-5 lg:block ${view === 'edit' ? '' : 'hidden'}`}>
           <section className="panel grid gap-4 sm:grid-cols-3" aria-label="Invoice">
             <Field label="Invoice number" name="number" required maxLength={16} value={invoice.number} onChange={(number) => change({ number: number.trim() })} error={errors.number} />
