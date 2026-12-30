@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Mukta', system-ui, sans-serif;
+
+  --color-paper: #eff1f5;
+  --color-ink: #1b1e2e;
+  --color-soft: #575c70;
+  --color-line: #d8dbe4;
+  --color-closed: #9a9eae;
+  --color-brand: #a11d26;
+  --color-brand-dark: #7d141c;
+  --color-alert: #b3261e;
+  --color-paid: #1c7048;
+  --color-late: #a35200;
+}
+
+@layer base {
+  body { @apply bg-paper text-ink antialiased; }
+  button { @apply cursor-pointer; }
+  h1 { @apply text-3xl leading-tight font-bold; }
+  h2 { @apply text-xl leading-tight font-bold; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-brand; }
+  header :focus-visible { @apply outline-white; }
+  html:has(dialog[open]) { overflow: hidden; }
+  dialog::backdrop { background: rgb(27 30 46 / 55%); }
+}
+
+@layer components {
+  .btn-main, .btn-plain { @apply inline-flex min-h-11 items-center justify-center rounded-md px-4 font-semibold transition-colors disabled:cursor-default disabled:opacity-60; }
+  .btn-main { @apply bg-brand text-white hover:bg-brand-dark; }
+  .btn-plain { @apply border border-line bg-white hover:border-soft; }
+  .text-btn { @apply min-h-9 font-semibold text-brand underline underline-offset-3; }
+  .field { @apply mt-1 block min-h-11 w-full rounded-md border border-soft/50 bg-white px-3 py-2 placeholder:text-soft/80 aria-invalid:border-alert; }
+  .panel { @apply rounded-lg border border-line bg-white p-4 sm:p-5; }
+
+  /* Boxes show this on every click, so it is thin and quiet. It comes last to win. */
+  input:focus-visible, textarea:focus-visible, .field:focus-visible { @apply outline-1 -outline-offset-1 outline-soft; }
+  [aria-invalid='true']:focus-visible { @apply outline-alert; }
+
+  /* The invoice preview. Its text grows and shrinks with the paper, like a photo of the page. */
+  .sheet-frame { container-type: inline-size; min-width: 38rem; }
+  .sheet { font-size: 1.62cqw; line-height: 1.45; padding: 5cqw; min-height: 141.4cqw; }
+  .sheet th, .sheet td { padding: .45em .5em; text-align: right; vertical-align: top; }
+  .sheet th { font-weight: 600; border-bottom: 1px solid var(--color-ink); }
+  .sheet td { border-bottom: 1px solid var(--color-line); }
+  .sheet .left { text-align: left; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
